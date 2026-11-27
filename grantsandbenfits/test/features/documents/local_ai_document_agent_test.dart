@@ -128,4 +128,49 @@ Department of Home Affairs Identification Act, Act 68 of 1997
     // Certified in 2023 relative to 2026-11-27 -> detected SAPS stamp, flagged for 90-day expiry review
     expect(result.verdict, VerificationVerdict.needsReview);
   });
+
+  test('validates Capitec Bank Proof of Address with Residential and Postal Address without certification', () async {
+    final bytes = pdfBytes('''
+Proof of Account Details
+Capitec Bank
+06/10/2026
+Branch: 470010
+Residential Address: 2741 3 Wright Road Evaton Evaton 1984
+Postal Address: 2741 3 Wright Road Evaton Evaton 1984
+''');
+    final result = await agent.analyze(
+      UploadedDocument(
+        fileName: 'POA.pdf',
+        sizeBytes: bytes.length,
+        type: DocumentType.proofOfResidence,
+        bytes: bytes,
+      ),
+    );
+
+    expect(result.verdict, VerificationVerdict.authentic);
+    expect(result.authority, CertifyingAuthority.saBank);
+    expect(result.extractedSummary['Issuing institution'], 'Capitec Bank');
+    expect(result.extractedSummary['Certification required'], 'No (Bank Proof of Address)');
+  });
+
+  test('validates Academic Transcript with major SA university name and official stamp', () async {
+    final bytes = pdfBytes('''
+University of the Witwatersrand
+Official Academic Transcript
+Registrar Official Stamp
+2026-11-10
+''');
+    final result = await agent.analyze(
+      UploadedDocument(
+        fileName: 'wits_transcript.pdf',
+        sizeBytes: bytes.length,
+        type: DocumentType.academicTranscript,
+        bytes: bytes,
+      ),
+    );
+
+    expect(result.verdict, VerificationVerdict.authentic);
+    expect(result.authority, CertifyingAuthority.saUniversity);
+    expect(result.extractedSummary['University'], 'University of the Witwatersrand (Wits)');
+  });
 }

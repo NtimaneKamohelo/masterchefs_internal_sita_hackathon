@@ -84,9 +84,9 @@ class DocumentsPage extends StatelessWidget {
               ),
               const SizedBox(height: 8),
               const Text(
-                'Documents must be certified by either the South African Police Service (SAPS) '
-                    'or the South African Post Office (SAPO) within the last 3 months. '
-                    'PDF, JPG, or PNG up to 5 MB.',
+                'IDs & payslips must be certified by SAPS or Post Office (within 3 months). '
+                    'Proof of Address is validated from major SA banks (Residential & Postal Address, no certification needed). '
+                    'Academic Transcripts require a major SA university name and stamp. PDF, JPG, or PNG up to 5 MB.',
                 style: TextStyle(color: AppColors.muted, height: 1.4),
               ),
               const SizedBox(height: 16),
@@ -188,6 +188,32 @@ class DocumentsPage extends StatelessWidget {
                       type: DocumentType.payslip,
                       sampleContent:
                       'SOUTH AFRICAN POST OFFICE SAPO CERTIFIED TRUE COPY 2026-11-20',
+                    ),
+                  ),
+                  ActionChip(
+                    avatar: const Icon(Icons.account_balance_outlined, size: 16),
+                    label: const Text('Capitec Proof of Address'),
+                    onPressed: state.isScanning
+                        ? null
+                        : () => _scanSyntheticSample(
+                      context,
+                      fileName: 'POA.pdf',
+                      type: DocumentType.proofOfResidence,
+                      sampleContent:
+                      'Capitec Bank\nProof of Account Details\n06/10/2026\nBranch: 470010\nResidential Address: 2741 3 Wright Road Evaton Evaton 1984\nPostal Address: 2741 3 Wright Road Evaton Evaton 1984',
+                    ),
+                  ),
+                  ActionChip(
+                    avatar: const Icon(Icons.school_outlined, size: 16),
+                    label: const Text('UJ Stamped Transcript'),
+                    onPressed: state.isScanning
+                        ? null
+                        : () => _scanSyntheticSample(
+                      context,
+                      fileName: 'uj_academic_transcript.pdf',
+                      type: DocumentType.academicTranscript,
+                      sampleContent:
+                      'University of Johannesburg\nOfficial Academic Transcript\nRegistrar Official Stamp 2026-11-18',
                     ),
                   ),
                   ActionChip(
