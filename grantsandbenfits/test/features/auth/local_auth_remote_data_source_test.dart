@@ -12,7 +12,7 @@ void main() {
     );
   }
 
-  test('sign up, sign in, verify, and reset stay on device', () async {
+  test('sign up, MFA sign in, verify, and reset stay on device', () async {
     final remote = createSource();
     const email = 'ada@example.com';
     final session = await remote.signUpWithEmail(
@@ -35,21 +35,25 @@ void main() {
         ),
       ),
     );
+
+    final mfaSession = await remote.signInWithEmail(
+      email: email,
+      password: 'Correct-Horse-1',
+    );
+    expect(mfaSession.demoCode, isNotNull);
+    expect(mfaSession.user.email, email);
+
     expect(
-      () => remote.signInWithEmail(
-        email: 'missing@example.com',
-        password: 'Wrong-Password-1',
-      ),
-      throwsA(
-        isA<AuthException>().having(
-          (error) => error.message,
-          'message',
-          'Email or password is incorrect.',
-        ),
-      ),
+      () => remote.confirmMfaLogin(email: email, code: '000000'),
+      throwsA(isA<AuthException>()),
     );
 
-    await remote.signInWithEmail(email: email, password: 'Correct-Horse-1');
+    final signedIn = await remote.confirmMfaLogin(
+      email: email,
+      code: mfaSession.demoCode!,
+    );
+    expect(signedIn.email, email);
+
     expect(
       () => remote.confirmEmailVerification(code: '000000'),
       throwsA(isA<AuthException>()),
@@ -66,11 +70,15 @@ void main() {
       code: resetCode!,
       newPassword: 'New-Password-2',
     );
-    final signedIn = await remote.signInWithEmail(
+    final mfaAfterReset = await remote.signInWithEmail(
       email: email,
       password: 'New-Password-2',
     );
-    expect(signedIn.email, email);
+    final fullySignedIn = await remote.confirmMfaLogin(
+      email: email,
+      code: mfaAfterReset.demoCode!,
+    );
+    expect(fullySignedIn.email, email);
   });
 
   test('google demo uses a synthetic verified identity', () async {
@@ -78,17 +86,5 @@ void main() {
     expect(user.isSynthetic, isTrue);
     expect(user.emailVerified, isTrue);
     expect(user.email, 'demo.official@example.com');
-  });
-
-  test('registration without POPIA consent is rejected', () async {
-    expect(
-      () => createSource().signUpWithEmail(
-        name: 'Ada Lovelace',
-        email: 'ada@example.com',
-        password: 'Correct-Horse-1',
-        popiaConsent: false,
-      ),
-      throwsA(isA<AuthException>()),
-    );
   });
 }

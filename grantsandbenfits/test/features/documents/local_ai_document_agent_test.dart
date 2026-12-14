@@ -128,4 +128,98 @@ Department of Home Affairs Identification Act, Act 68 of 1997
     // Certified in 2023 relative to 2026-11-27 -> detected SAPS stamp, flagged for 90-day expiry review
     expect(result.verdict, VerificationVerdict.needsReview);
   });
+
+  test('validates Capitec Bank Proof of Address with Residential and Postal Address without certification', () async {
+    final bytes = pdfBytes('''
+Proof of Account Details
+Capitec Bank
+06/10/2026
+Branch: 470010
+Residential Address: 2741 3 Wright Road Evaton Evaton 1984
+Postal Address: 2741 3 Wright Road Evaton Evaton 1984
+''');
+    final result = await agent.analyze(
+      UploadedDocument(
+        fileName: 'POA.pdf',
+        sizeBytes: bytes.length,
+        type: DocumentType.proofOfResidence,
+        bytes: bytes,
+      ),
+    );
+
+    expect(result.verdict, VerificationVerdict.authentic);
+    expect(result.authority, CertifyingAuthority.saBank);
+    expect(result.extractedSummary['Issuing institution'], 'Capitec Bank');
+    expect(result.extractedSummary['Certification required'], 'No (Bank Proof of Address)');
+  });
+
+  test('validates Academic Transcript with major SA university name and official stamp', () async {
+    final bytes = pdfBytes('''
+University of the Witwatersrand
+Official Academic Transcript
+Registrar Official Stamp
+2026-11-10
+''');
+    final result = await agent.analyze(
+      UploadedDocument(
+        fileName: 'wits_transcript.pdf',
+        sizeBytes: bytes.length,
+        type: DocumentType.academicTranscript,
+        bytes: bytes,
+      ),
+    );
+
+    expect(result.verdict, VerificationVerdict.authentic);
+    expect(result.authority, CertifyingAuthority.saUniversity);
+    expect(result.extractedSummary['University'], 'University of the Witwatersrand (Wits)');
+  });
+
+  test('validates a completed NSFAS bursary application form without certification', () async {
+    final bytes = pdfBytes('''
+NSFAS Bursary Application Form
+Full Name: Thabo Mokoena
+ID Number: 9901015009087
+Residential Address: 459 Tsitsa Street Pretoria 0048
+Email: thabo@example.com
+Phone: 0821234567
+Applicant Signature: signed by applicant
+Date: 2026-12-10
+''');
+    final result = await agent.analyze(
+      UploadedDocument(
+        fileName: 'nsfas_application_form.pdf',
+        sizeBytes: bytes.length,
+        type: DocumentType.applicationForm,
+        bytes: bytes,
+      ),
+    );
+
+    expect(result.verdict, VerificationVerdict.authentic);
+    expect(result.authority, CertifyingAuthority.applicationForm);
+    expect(result.extractedSummary['Form scheme'], 'NSFAS');
+    expect(result.extractedSummary['Certification required'], 'No (Application Form)');
+  });
+
+  test('flags incomplete bursary application form for re-upload', () async {
+    final bytes = pdfBytes('''
+SITA Bursary Application Form
+Full Name: 
+ID Number: 
+Residential Address: 
+Signature: ____
+Date: ____
+''');
+    final result = await agent.analyze(
+      UploadedDocument(
+        fileName: 'incomplete_bursary_form.pdf',
+        sizeBytes: bytes.length,
+        type: DocumentType.applicationForm,
+        bytes: bytes,
+      ),
+    );
+
+    expect(result.verdict, VerificationVerdict.needsReview);
+    expect(result.authority, CertifyingAuthority.applicationForm);
+    expect(result.checks.any((c) => c.ruleCode == 'FORM-DOC-02' && !c.passed), isTrue);
+  });
 }

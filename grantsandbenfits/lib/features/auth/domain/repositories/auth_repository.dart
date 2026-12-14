@@ -9,10 +9,18 @@ abstract interface class AuthRepository {
 
   Stream<AppUser?> watchAuthState();
 
-  Future<Result<AppUser>> signInWithEmail({
+  /// Factor 1 (password). Session may remain closed until MFA is confirmed.
+  Future<Result<AuthSession>> signInWithEmail({
     required String email,
     required String password,
   });
+
+  Future<Result<AppUser>> confirmMfaLogin({
+    required String email,
+    required String code,
+  });
+
+  Future<Result<String?>> resendMfaCode({required String email});
 
   Future<Result<AuthSession>> signUpWithEmail({
     required String name,

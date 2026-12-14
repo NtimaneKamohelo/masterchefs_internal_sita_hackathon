@@ -6,10 +6,18 @@ abstract interface class AuthRemoteDataSource {
 
   Stream<AppUser?> watch();
 
-  Future<AppUser> signInWithEmail({
+  /// Password step only. Local mode does not open a session until MFA is confirmed.
+  Future<AuthSession> signInWithEmail({
     required String email,
     required String password,
   });
+
+  Future<AppUser> confirmMfaLogin({
+    required String email,
+    required String code,
+  });
+
+  Future<String?> resendMfaCode({required String email});
 
   Future<AuthSession> signUpWithEmail({
     required String name,

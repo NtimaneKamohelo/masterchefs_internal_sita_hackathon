@@ -3,9 +3,14 @@ import 'package:grantsandbenfits/core/theme/app_colors.dart';
 import 'package:grantsandbenfits/features/documents/domain/entities/document_verification_result.dart';
 
 class VerificationResultCard extends StatelessWidget {
-  const VerificationResultCard({required this.result, super.key});
+  const VerificationResultCard({
+    required this.result,
+    this.onReupload,
+    super.key,
+  });
 
   final DocumentVerificationResult result;
+  final VoidCallback? onReupload;
 
   @override
   Widget build(BuildContext context) {
@@ -198,9 +203,72 @@ class VerificationResultCard extends StatelessWidget {
                   ),
                 ),
             ],
+            if (result.verdict != VerificationVerdict.authentic &&
+                onReupload != null) ...[
+              const SizedBox(height: 16),
+              Container(
+                width: double.infinity,
+                padding: const EdgeInsets.all(12),
+                decoration: BoxDecoration(
+                  color: AppColors.dangerSurface,
+                  borderRadius: BorderRadius.circular(12),
+                ),
+                child: Text(
+                  _reuploadGuidance(result),
+                  style: const TextStyle(
+                    color: AppColors.danger,
+                    fontWeight: FontWeight.w600,
+                    height: 1.35,
+                    fontSize: 13,
+                  ),
+                ),
+              ),
+              const SizedBox(height: 12),
+              SizedBox(
+                width: double.infinity,
+                child: FilledButton.icon(
+                  style: FilledButton.styleFrom(
+                    backgroundColor: AppColors.forestDark,
+                    foregroundColor: AppColors.white,
+                    padding: const EdgeInsets.symmetric(vertical: 14),
+                  ),
+                  onPressed: onReupload,
+                  icon: const Icon(Icons.upload_file_outlined),
+                  label: Text(
+                    'Re-upload ${result.documentType.label}',
+                  ),
+                ),
+              ),
+            ],
           ],
         ),
       ),
     );
+  }
+
+  static String _reuploadGuidance(DocumentVerificationResult result) {
+    final failed = result.checks.where((c) => !c.passed).toList();
+    if (failed.any((c) => c.ruleCode == 'CERT-02')) {
+      return 'Action needed: the certification stamp has expired (older than 90 days). Re-upload a freshly certified copy.';
+    }
+    if (failed.any((c) => c.ruleCode == 'POA-02')) {
+      return 'Action needed: Residential Address and/or Postal Address lines are missing. Re-upload a complete bank proof of address.';
+    }
+    if (failed.any((c) => c.ruleCode == 'FORM-DOC-02' || c.ruleCode == 'FORM-DOC-03')) {
+      return 'Action needed: the bursary/application form is incomplete (missing fields, signature, or date). Fill all fields and re-upload.';
+    }
+    if (failed.any((c) => c.ruleCode == 'FORM-DOC-01')) {
+      return 'Action needed: this does not look like a bursary/application form. Re-upload a clearer form document.';
+    }
+    if (failed.any((c) => c.ruleCode == 'ACAD-02')) {
+      return 'Action needed: the university stamp was not found. Re-upload a stamped academic transcript.';
+    }
+    if (failed.any((c) => c.ruleCode == 'CERT-01' || c.ruleCode == 'ACAD-01' || c.ruleCode == 'POA-01')) {
+      return 'Action needed: required stamp or issuing authority was not detected. Re-upload a clearer or correctly issued document.';
+    }
+    if (failed.isNotEmpty) {
+      return 'Action needed: ${failed.first.detail} Re-upload a corrected document.';
+    }
+    return 'Action needed: AI verification found issues. Re-upload a corrected document for another scan.';
   }
 }

@@ -84,8 +84,11 @@ class DocumentsPage extends StatelessWidget {
               ),
               const SizedBox(height: 8),
               const Text(
-                'Documents must be certified by either the South African Police Service (SAPS) '
-                    'or the South African Post Office (SAPO) within the last 3 months. '
+                'IDs & payslips must be certified by SAPS or Post Office (within 3 months). '
+                    'Proof of Address is validated from major SA banks (Residential & Postal Address, no certification needed). '
+                    'Academic Transcripts require a major SA university name and stamp. '
+                    'Bursary / Application Forms are assessed for completeness (filled fields, signature, date) — no certification needed. '
+                    'OCR uses on-device ML Kit, optionally refined by Gemini via a trusted server endpoint. '
                     'PDF, JPG, or PNG up to 5 MB.',
                 style: TextStyle(color: AppColors.muted, height: 1.4),
               ),
@@ -191,6 +194,70 @@ class DocumentsPage extends StatelessWidget {
                     ),
                   ),
                   ActionChip(
+                    avatar: const Icon(Icons.account_balance_outlined, size: 16),
+                    label: const Text('Capitec Proof of Address'),
+                    onPressed: state.isScanning
+                        ? null
+                        : () => _scanSyntheticSample(
+                      context,
+                      fileName: 'POA.pdf',
+                      type: DocumentType.proofOfResidence,
+                      sampleContent:
+                      'Capitec Bank\nProof of Account Details\n06/10/2026\nBranch: 470010\nResidential Address: 2741 3 Wright Road Evaton Evaton 1984\nPostal Address: 2741 3 Wright Road Evaton Evaton 1984',
+                    ),
+                  ),
+                  ActionChip(
+                    avatar: const Icon(Icons.school_outlined, size: 16),
+                    label: const Text('UJ Stamped Transcript'),
+                    onPressed: state.isScanning
+                        ? null
+                        : () => _scanSyntheticSample(
+                      context,
+                      fileName: 'uj_academic_transcript.pdf',
+                      type: DocumentType.academicTranscript,
+                      sampleContent:
+                      'University of Johannesburg\nOfficial Academic Transcript\nRegistrar Official Stamp 2026-11-18',
+                    ),
+                  ),
+                  ActionChip(
+                    avatar: const Icon(Icons.description_outlined, size: 16),
+                    label: const Text('NSFAS Application Form'),
+                    onPressed: state.isScanning
+                        ? null
+                        : () => _scanSyntheticSample(
+                      context,
+                      fileName: 'nsfas_application_form.pdf',
+                      type: DocumentType.applicationForm,
+                      sampleContent:
+                      'NSFAS Bursary Application Form\n'
+                      'Full Name: Thabo Mokoena\n'
+                      'ID Number: 9901015009087\n'
+                      'Residential Address: 459 Tsitsa Street Pretoria 0048\n'
+                      'Email: thabo@example.com\n'
+                      'Phone: 0821234567\n'
+                      'Applicant Signature: signed by applicant\n'
+                      'Date: 2026-12-10',
+                    ),
+                  ),
+                  ActionChip(
+                    avatar: const Icon(Icons.warning_amber_outlined, size: 16),
+                    label: const Text('Incomplete Form'),
+                    onPressed: state.isScanning
+                        ? null
+                        : () => _scanSyntheticSample(
+                      context,
+                      fileName: 'incomplete_bursary_form.pdf',
+                      type: DocumentType.applicationForm,
+                      sampleContent:
+                      'SITA Bursary Application Form\n'
+                      'Full Name: \n'
+                      'ID Number: \n'
+                      'Residential Address: \n'
+                      'Signature: ____\n'
+                      'Date: ____',
+                    ),
+                  ),
+                  ActionChip(
                     avatar: const Icon(Icons.warning_amber_outlined, size: 16),
                     label: const Text('Uncertified Transcript'),
                     onPressed: state.isScanning
@@ -211,7 +278,15 @@ class DocumentsPage extends StatelessWidget {
                   style: Theme.of(context).textTheme.titleLarge,
                 ),
                 const SizedBox(height: 10),
-                VerificationResultCard(result: state.latestResult!),
+                VerificationResultCard(
+                  result: state.latestResult!,
+                  onReupload: state.isScanning
+                      ? null
+                      : () => _pickAndScan(
+                            context,
+                            state.latestResult!.documentType,
+                          ),
+                ),
                 if (state.latestResult!.verdict ==
                     VerificationVerdict.authentic) ...[
                   const SizedBox(height: 14),

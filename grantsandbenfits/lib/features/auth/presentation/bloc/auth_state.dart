@@ -1,7 +1,13 @@
 import 'package:equatable/equatable.dart';
 import 'package:grantsandbenfits/features/auth/domain/entities/app_user.dart';
 
-enum AuthStatus { unknown, authenticated, unverified, unauthenticated }
+enum AuthStatus {
+  unknown,
+  authenticated,
+  unverified,
+  unauthenticated,
+  mfaRequired,
+}
 
 class AuthState extends Equatable {
   const AuthState({
@@ -13,6 +19,8 @@ class AuthState extends Equatable {
     this.verificationCode,
     this.resetCode,
     this.resetEmail,
+    this.mfaEmail,
+    this.mfaCode,
     this.openResetPage = false,
     this.passwordResetCompleted = false,
     required this.issuesOutOfBandCodes,
@@ -26,6 +34,8 @@ class AuthState extends Equatable {
   final String? verificationCode;
   final String? resetCode;
   final String? resetEmail;
+  final String? mfaEmail;
+  final String? mfaCode;
   final bool openResetPage;
   final bool passwordResetCompleted;
   final bool issuesOutOfBandCodes;
@@ -45,6 +55,10 @@ class AuthState extends Equatable {
     bool clearResetCode = false,
     String? resetEmail,
     bool clearResetEmail = false,
+    String? mfaEmail,
+    bool clearMfaEmail = false,
+    String? mfaCode,
+    bool clearMfaCode = false,
     bool? openResetPage,
     bool? passwordResetCompleted,
   }) {
@@ -59,6 +73,8 @@ class AuthState extends Equatable {
           : (verificationCode ?? this.verificationCode),
       resetCode: clearResetCode ? null : (resetCode ?? this.resetCode),
       resetEmail: clearResetEmail ? null : (resetEmail ?? this.resetEmail),
+      mfaEmail: clearMfaEmail ? null : (mfaEmail ?? this.mfaEmail),
+      mfaCode: clearMfaCode ? null : (mfaCode ?? this.mfaCode),
       openResetPage: openResetPage ?? this.openResetPage,
       passwordResetCompleted:
           passwordResetCompleted ?? this.passwordResetCompleted,
@@ -76,6 +92,8 @@ class AuthState extends Equatable {
     verificationCode,
     resetCode,
     resetEmail,
+    mfaEmail,
+    mfaCode,
     openResetPage,
     passwordResetCompleted,
     issuesOutOfBandCodes,
