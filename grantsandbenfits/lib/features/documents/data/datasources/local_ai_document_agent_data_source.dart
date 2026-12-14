@@ -130,9 +130,9 @@ class LocalAiDocumentAgentDataSource implements DocumentVerificationDataSource {
     final summary = <String, String>{
       'Document type': document.type.label,
       'Certifying authority': authority.label,
-      if (sapsStation != null) 'SAPS Station': sapsStation,
+      'SAPS Station': ?sapsStation,
       if (certDate != null) 'Certification date': _formatDate(certDate),
-      if (redactedId != null) 'ID reference (POPIA masked)': redactedId,
+      'ID reference (POPIA masked)': ?redactedId,
       'Human-in-the-loop': 'Official remains the accountable decision-maker',
     };
 
