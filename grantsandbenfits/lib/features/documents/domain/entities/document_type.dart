@@ -3,7 +3,8 @@ enum DocumentType {
   payslip('Payslip / Proof of Income'),
   academicTranscript('Academic Transcript'),
   proofOfResidence('Proof of Residence'),
-  bankStatement('Bank Statement');
+  bankStatement('Bank Statement'),
+  applicationForm('Bursary / Application Form');
 
   const DocumentType(this.label);
 

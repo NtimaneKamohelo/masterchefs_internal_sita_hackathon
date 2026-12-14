@@ -24,17 +24,38 @@ class AuthRepositoryImpl implements AuthRepository {
   Stream<AppUser?> watchAuthState() => _remote.watch();
 
   @override
-  Future<Result<AppUser>> signInWithEmail({
+  Future<Result<AuthSession>> signInWithEmail({
     required String email,
     required String password,
   }) {
     return _guard(() async {
-      final user = await _remote.signInWithEmail(
+      final session = await _remote.signInWithEmail(
         email: email,
         password: password,
       );
-      await _record('sign_in', user.id);
+      await _record('sign_in_password', session.user.id);
+      return session;
+    });
+  }
+
+  @override
+  Future<Result<AppUser>> confirmMfaLogin({
+    required String email,
+    required String code,
+  }) {
+    return _guard(() async {
+      final user = await _remote.confirmMfaLogin(email: email, code: code);
+      await _record('sign_in_mfa', user.id);
       return user;
+    });
+  }
+
+  @override
+  Future<Result<String?>> resendMfaCode({required String email}) {
+    return _guard(() async {
+      final code = await _remote.resendMfaCode(email: email);
+      await _record('mfa_resend', null);
+      return code;
     });
   }
 

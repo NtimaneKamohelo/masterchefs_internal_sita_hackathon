@@ -173,4 +173,53 @@ Registrar Official Stamp
     expect(result.authority, CertifyingAuthority.saUniversity);
     expect(result.extractedSummary['University'], 'University of the Witwatersrand (Wits)');
   });
+
+  test('validates a completed NSFAS bursary application form without certification', () async {
+    final bytes = pdfBytes('''
+NSFAS Bursary Application Form
+Full Name: Thabo Mokoena
+ID Number: 9901015009087
+Residential Address: 459 Tsitsa Street Pretoria 0048
+Email: thabo@example.com
+Phone: 0821234567
+Applicant Signature: signed by applicant
+Date: 2026-12-10
+''');
+    final result = await agent.analyze(
+      UploadedDocument(
+        fileName: 'nsfas_application_form.pdf',
+        sizeBytes: bytes.length,
+        type: DocumentType.applicationForm,
+        bytes: bytes,
+      ),
+    );
+
+    expect(result.verdict, VerificationVerdict.authentic);
+    expect(result.authority, CertifyingAuthority.applicationForm);
+    expect(result.extractedSummary['Form scheme'], 'NSFAS');
+    expect(result.extractedSummary['Certification required'], 'No (Application Form)');
+  });
+
+  test('flags incomplete bursary application form for re-upload', () async {
+    final bytes = pdfBytes('''
+SITA Bursary Application Form
+Full Name: 
+ID Number: 
+Residential Address: 
+Signature: ____
+Date: ____
+''');
+    final result = await agent.analyze(
+      UploadedDocument(
+        fileName: 'incomplete_bursary_form.pdf',
+        sizeBytes: bytes.length,
+        type: DocumentType.applicationForm,
+        bytes: bytes,
+      ),
+    );
+
+    expect(result.verdict, VerificationVerdict.needsReview);
+    expect(result.authority, CertifyingAuthority.applicationForm);
+    expect(result.checks.any((c) => c.ruleCode == 'FORM-DOC-02' && !c.passed), isTrue);
+  });
 }

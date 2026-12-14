@@ -48,6 +48,9 @@ String? authRedirect({
   if (status == AuthStatus.unauthenticated) {
     return publicRoutes.contains(location) ? null : RoutePaths.login;
   }
+  if (status == AuthStatus.mfaRequired) {
+    return location == RoutePaths.login ? null : RoutePaths.login;
+  }
   if (status == AuthStatus.unverified) {
     return location == RoutePaths.verifyEmail ? null : RoutePaths.verifyEmail;
   }

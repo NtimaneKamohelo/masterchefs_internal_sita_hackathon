@@ -22,6 +22,7 @@ class AppConfig {
     required this.googleIosClientId,
     required this.appCheckRecaptchaSiteKey,
     required this.appCheckDebugToken,
+    required this.geminiOcrEndpoint,
   });
 
   factory AppConfig.fromEnvironment() {
@@ -45,6 +46,8 @@ class AppConfig {
         'APP_CHECK_RECAPTCHA_SITE_KEY',
       ),
       appCheckDebugToken: String.fromEnvironment('APP_CHECK_DEBUG_TOKEN'),
+      // Public URL of the trusted Gemini OCR proxy only — never a Gemini key.
+      geminiOcrEndpoint: String.fromEnvironment('GEMINI_OCR_ENDPOINT'),
     );
   }
 
@@ -63,6 +66,9 @@ class AppConfig {
   final String googleIosClientId;
   final String appCheckRecaptchaSiteKey;
   final String appCheckDebugToken;
+  final String geminiOcrEndpoint;
+
+  bool get useGeminiOcr => geminiOcrEndpoint.trim().isNotEmpty;
 
   bool get isFirebaseConfigured =>
       firebaseApiKey.isNotEmpty &&

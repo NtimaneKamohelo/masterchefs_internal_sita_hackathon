@@ -17,6 +17,9 @@ import 'package:grantsandbenfits/features/documents/domain/entities/uploaded_doc
 ///   lines — no SAPS/SAPO certification required.
 /// - **Academic Transcript**: Major South African University name plus an
 ///   official university/registrar stamp.
+/// - **Bursary / Application Form**: Detects form markers and checks that
+///   required fields (name, ID, address, contact, signature, date, scheme)
+///   appear filled — no SAPS/SAPO certification required.
 ///
 /// Production deployments should implement [DocumentVerificationDataSource]
 /// against a trusted server endpoint calling Gemini (never embedding a Gemini
@@ -118,6 +121,16 @@ class LocalAiDocumentAgentDataSource implements DocumentVerificationDataSource {
 
     if (document.type == DocumentType.academicTranscript) {
       return _analyzeAcademicTranscript(
+        document: document,
+        now: now,
+        integrityOk: integrityOk,
+        extractedText: extractedText,
+        searchable: searchable,
+      );
+    }
+
+    if (document.type == DocumentType.applicationForm) {
+      return _analyzeApplicationForm(
         document: document,
         now: now,
         integrityOk: integrityOk,
@@ -360,6 +373,145 @@ class LocalAiDocumentAgentDataSource implements DocumentVerificationDataSource {
     );
   }
 
+  DocumentVerificationResult _analyzeApplicationForm({
+    required UploadedDocument document,
+    required DateTime now,
+    required bool integrityOk,
+    required String extractedText,
+    required String searchable,
+  }) {
+    final looksLikeForm = _looksLikeApplicationForm(searchable);
+    final scheme = _detectBursaryScheme(searchable);
+    final filledFields = _detectFilledFormFields(extractedText, searchable);
+    final missingFields = filledFields.missing;
+    final presentFields = filledFields.present;
+    final hasSignature = filledFields.hasSignature;
+    final hasDate = filledFields.hasDate;
+    final redactedId = _maskSouthAfricanId(extractedText);
+    final applicantName = _extractFieldValue(extractedText, 'Full Name') ??
+        _extractFieldValue(extractedText, 'Applicant Name') ??
+        _extractFieldValue(extractedText, 'Name');
+
+    final checks = <VerificationCheck>[
+      VerificationCheck(
+        ruleCode: 'DOC-01',
+        title: 'File format & integrity',
+        passed: integrityOk,
+        detail: integrityOk
+            ? 'File signature matches its declared PDF/image format.'
+            : 'File bytes do not match a valid PDF, JPG, or PNG header.',
+      ),
+      VerificationCheck(
+        ruleCode: 'FORM-DOC-01',
+        title: 'Document identified as an application / bursary form',
+        passed: looksLikeForm,
+        detail: looksLikeForm
+            ? 'Detected bursary/application form markers${scheme != null ? " ($scheme)" : ""}.'
+            : 'Could not confirm this is a bursary or application form. Re-upload a clearer form scan.',
+      ),
+      VerificationCheck(
+        ruleCode: 'FORM-DOC-02',
+        title: 'Required form fields are filled',
+        passed: missingFields.isEmpty,
+        detail: missingFields.isEmpty
+            ? 'Required fields found: ${presentFields.join(', ')}.'
+            : 'Missing or blank fields: ${missingFields.join(', ')}. Complete the form and re-upload.',
+      ),
+      VerificationCheck(
+        ruleCode: 'FORM-DOC-03',
+        title: 'Applicant signature & date present',
+        passed: hasSignature && hasDate,
+        detail: hasSignature && hasDate
+            ? 'Signature and date markers were detected on the form.'
+            : !hasSignature && !hasDate
+            ? 'Signature and date appear missing. Sign, date, and re-upload the form.'
+            : !hasSignature
+            ? 'Date found, but applicant signature appears missing. Re-upload a signed form.'
+            : 'Signature found, but form date appears missing. Date and re-upload the form.',
+      ),
+      const VerificationCheck(
+        ruleCode: 'FORM-DOC-04',
+        title: 'Certification exemption (application form)',
+        passed: true,
+        detail:
+            'Bursary/application forms do not require SAPS or Post Office certification; AI checks completeness instead.',
+      ),
+      const VerificationCheck(
+        ruleCode: 'POPIA-01',
+        title: 'POPIA data minimisation & redaction',
+        passed: true,
+        detail:
+            'Sensitive identifiers are masked before display and never written to audit logs.',
+      ),
+    ];
+
+    final VerificationVerdict verdict;
+    final double confidence;
+    final String explanation;
+    final CertifyingAuthority authority;
+
+    if (!integrityOk) {
+      verdict = VerificationVerdict.notAuthentic;
+      authority = CertifyingAuthority.none;
+      confidence = 0.92;
+      explanation =
+          'Flagged under rule DOC-01: "${document.fileName}" failed file-header integrity checks. '
+          'Escalated for official review — no application is declined automatically.';
+    } else if (!looksLikeForm) {
+      verdict = VerificationVerdict.notAuthentic;
+      authority = CertifyingAuthority.none;
+      confidence = 0.84;
+      explanation =
+          'Flagged under rule FORM-DOC-01: Upload a bursary or application form document so AI can assess whether fields are filled. '
+          'Escalated for official review.';
+    } else if (missingFields.isNotEmpty || !hasSignature || !hasDate) {
+      verdict = VerificationVerdict.needsReview;
+      authority = CertifyingAuthority.applicationForm;
+      confidence = 0.7;
+      explanation =
+          'Flagged under FORM-DOC-02 / FORM-DOC-03: The form was detected${scheme != null ? " ($scheme)" : ""}, '
+          'but some required fields are incomplete. ${missingFields.isNotEmpty ? "Missing: ${missingFields.join(', ')}. " : ""}'
+          '${!hasSignature || !hasDate ? "Ensure signature and date are present. " : ""}'
+          'Re-upload the completed form — no application is declined automatically.';
+    } else {
+      verdict = VerificationVerdict.authentic;
+      authority = CertifyingAuthority.applicationForm;
+      confidence = 0.94;
+      explanation =
+          'Passed rules DOC-01, FORM-DOC-01, FORM-DOC-02, and FORM-DOC-03: "${document.fileName}" appears to be a complete '
+          '${scheme ?? "bursary/application"} form with required fields filled. '
+          'Recommended as Likely Authentic for official sign-off.';
+    }
+
+    final summary = <String, String>{
+      'Document type': document.type.label,
+      'Form scheme': scheme ?? 'Generic application form',
+      'Certification required': 'No (Application Form)',
+      if (applicantName != null) 'Applicant name': applicantName,
+      'Filled fields': presentFields.isEmpty ? 'None detected' : presentFields.join(', '),
+      if (missingFields.isNotEmpty) 'Missing fields': missingFields.join(', '),
+      'Signature': hasSignature ? 'Detected' : 'Not detected',
+      'Form date': hasDate ? 'Detected' : 'Not detected',
+      if (redactedId != null) 'ID reference (POPIA masked)': redactedId,
+      'Human-in-the-loop': 'Official remains the accountable decision-maker',
+    };
+
+    return DocumentVerificationResult(
+      id: createSecureId(),
+      fileName: document.fileName,
+      documentType: document.type,
+      verdict: verdict,
+      authority: authority,
+      confidence: confidence,
+      scannedAt: now,
+      checks: checks,
+      extractedSummary: summary,
+      explanation: explanation,
+      popiaRedacted: true,
+      isSyntheticDemo: document.isSyntheticSample,
+    );
+  }
+
   DocumentVerificationResult _analyzeCertifiedDocument({
     required UploadedDocument document,
     required DateTime now,
@@ -403,6 +555,8 @@ class LocalAiDocumentAgentDataSource implements DocumentVerificationDataSource {
             'Detected major South African bank document.',
           CertifyingAuthority.saUniversity =>
             'Detected South African university registrar stamp.',
+          CertifyingAuthority.applicationForm =>
+            'Detected bursary / application form (completeness assessed; no certification required).',
           CertifyingAuthority.unknown =>
             'Stamp detected, but not from SAPS or the South African Post Office.',
           CertifyingAuthority.none =>
@@ -582,6 +736,144 @@ class LocalAiDocumentAgentDataSource implements DocumentVerificationDataSource {
         searchable.contains('south african police') ||
         searchable.contains('post office') ||
         searchable.contains('sapo');
+  }
+
+  bool _looksLikeApplicationForm(String searchable) {
+    return searchable.contains('application form') ||
+        searchable.contains('bursary form') ||
+        searchable.contains('bursary application') ||
+        searchable.contains('application for funding') ||
+        searchable.contains('student funding application') ||
+        searchable.contains('nsfas application') ||
+        searchable.contains('sita bursary') ||
+        searchable.contains('application form') ||
+        (searchable.contains('applicant') && searchable.contains('signature')) ||
+        (searchable.contains('full name') &&
+            searchable.contains('id number') &&
+            searchable.contains('signature'));
+  }
+
+  String? _detectBursaryScheme(String searchable) {
+    if (searchable.contains('nsfas')) {
+      return 'NSFAS';
+    }
+    if (searchable.contains('sita')) {
+      return 'SITA Internal Bursary';
+    }
+    if (searchable.contains('bursary')) {
+      return 'Bursary application';
+    }
+    if (searchable.contains('application')) {
+      return 'Application form';
+    }
+    return null;
+  }
+
+  ({
+    List<String> present,
+    List<String> missing,
+    bool hasSignature,
+    bool hasDate,
+  }) _detectFilledFormFields(String extractedText, String searchable) {
+    final checks = <String, bool>{
+      'Full name': _hasFilledField(
+        extractedText,
+        searchable,
+        labels: const ['Full Name', 'Applicant Name', 'Name of Applicant'],
+        keywords: const ['full name', 'applicant name', 'name of applicant'],
+      ),
+      'ID number': _hasFilledField(
+            extractedText,
+            searchable,
+            labels: const ['ID Number', 'Identity Number', 'ID No'],
+            keywords: const ['id number', 'identity number', 'id no'],
+          ) ||
+          RegExp(r'\b\d{13}\b').hasMatch(extractedText),
+      'Address': _hasFilledField(
+        extractedText,
+        searchable,
+        labels: const [
+          'Residential Address',
+          'Home Address',
+          'Physical Address',
+          'Address',
+        ],
+        keywords: const [
+          'residential address',
+          'home address',
+          'physical address',
+        ],
+      ),
+      'Contact': _hasFilledField(
+            extractedText,
+            searchable,
+            labels: const [
+              'Phone',
+              'Cellphone',
+              'Mobile',
+              'Email',
+              'Contact Number',
+            ],
+            keywords: const [
+              'phone',
+              'cellphone',
+              'mobile',
+              'email',
+              'contact number',
+            ],
+          ) ||
+          RegExp(r'\b\d{10}\b').hasMatch(extractedText) ||
+          searchable.contains('@'),
+    };
+
+    final present = <String>[
+      for (final entry in checks.entries)
+        if (entry.value) entry.key,
+    ];
+    final missing = <String>[
+      for (final entry in checks.entries)
+        if (!entry.value) entry.key,
+    ];
+
+    final hasSignature = searchable.contains('applicant signed') ||
+        searchable.contains('signed by applicant') ||
+        (searchable.contains('signature') &&
+            (searchable.contains('signed') ||
+                RegExp(r'signature\s*:\s*\S+').hasMatch(searchable)));
+
+    final hasDate = _detectCertificationDate(searchable, _clock().toUtc()) != null ||
+        RegExp(r'date\s*:\s*\S+').hasMatch(searchable) ||
+        RegExp(r'\b(20\d{2})[-/](\d{1,2})[-/](\d{1,2})\b').hasMatch(searchable) ||
+        RegExp(r'\b(\d{1,2})[-/](\d{1,2})[-/](20\d{2})\b').hasMatch(searchable);
+
+    return (
+      present: present,
+      missing: missing,
+      hasSignature: hasSignature,
+      hasDate: hasDate,
+    );
+  }
+
+  bool _hasFilledField(
+    String extractedText,
+    String searchable, {
+    required List<String> labels,
+    required List<String> keywords,
+  }) {
+    if (!keywords.any(searchable.contains)) return false;
+    for (final label in labels) {
+      final value = _extractFieldValue(extractedText, label);
+      if (value != null && !_looksBlank(value)) return true;
+    }
+    return false;
+  }
+
+  bool _looksBlank(String value) {
+    final trimmed = value.trim().toLowerCase();
+    if (trimmed.isEmpty) return true;
+    if (RegExp(r'^[\.\-_/\s]+$').hasMatch(trimmed)) return true;
+    if (trimmed == 'n/a' || trimmed == 'none' || trimmed == 'null') return true;
+    return false;
   }
 
   String? _extractFieldValue(String extractedText, String label) {

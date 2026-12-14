@@ -17,6 +17,15 @@ final class BursariesLoadRequested extends BursariesEvent {
   List<Object?> get props => [userId];
 }
 
+final class BursaryFormAssessRequested extends BursariesEvent {
+  const BursaryFormAssessRequested(this.bursary);
+
+  final BursaryProgram bursary;
+
+  @override
+  List<Object?> get props => [bursary];
+}
+
 final class BursaryApplyRequested extends BursariesEvent {
   const BursaryApplyRequested(this.bursary);
 
@@ -24,4 +33,8 @@ final class BursaryApplyRequested extends BursariesEvent {
 
   @override
   List<Object?> get props => [bursary];
+}
+
+final class BursaryFormAssessmentCleared extends BursariesEvent {
+  const BursaryFormAssessmentCleared();
 }

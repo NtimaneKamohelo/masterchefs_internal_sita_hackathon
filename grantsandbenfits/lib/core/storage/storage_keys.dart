@@ -15,4 +15,8 @@ abstract final class StorageKeys {
   static String verifyChallenge(String email) => 'gb.challenge.verify.$email';
 
   static String resetChallenge(String email) => 'gb.challenge.reset.$email';
+
+  static String mfaChallenge(String email) => 'gb.challenge.mfa.$email';
+
+  static const mfaPendingEmail = 'gb.mfa.pendingEmail';
 }

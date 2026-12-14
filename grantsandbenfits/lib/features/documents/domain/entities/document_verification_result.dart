@@ -16,6 +16,7 @@ enum CertifyingAuthority {
   postOffice('South African Post Office (SAPO)'),
   saBank('Major South African Bank'),
   saUniversity('South African University Registrar'),
+  applicationForm('Bursary / Application Form'),
   unknown('Unrecognised Authority'),
   none('No Certification Stamp Found');
 
@@ -27,7 +28,8 @@ enum CertifyingAuthority {
       this == saps ||
       this == postOffice ||
       this == saBank ||
-      this == saUniversity;
+      this == saUniversity ||
+      this == applicationForm;
 }
 
 class VerificationCheck extends Equatable {

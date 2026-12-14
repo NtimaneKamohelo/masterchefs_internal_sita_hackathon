@@ -22,6 +22,7 @@ class EvaluateEligibility {
     DocumentType.academicTranscript,
     DocumentType.proofOfResidence,
     DocumentType.bankStatement,
+    DocumentType.applicationForm,
   ];
 
   Future<Result<EligibilityAssessment>> call(String userId) async {

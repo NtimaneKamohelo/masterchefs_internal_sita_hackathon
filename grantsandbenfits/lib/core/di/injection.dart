@@ -9,6 +9,7 @@ import 'package:grantsandbenfits/features/auth/data/auth_audit_logger.dart';
 import 'package:grantsandbenfits/features/auth/data/datasources/auth_remote_data_source.dart';
 import 'package:grantsandbenfits/features/auth/data/datasources/firebase_auth_remote_data_source.dart';
 import 'package:grantsandbenfits/features/auth/data/datasources/local_auth_remote_data_source.dart';
+import 'package:grantsandbenfits/features/auth/data/login_mfa_service.dart';
 import 'package:grantsandbenfits/features/auth/data/repositories/auth_repository_impl.dart';
 import 'package:grantsandbenfits/features/auth/domain/repositories/auth_repository.dart';
 import 'package:grantsandbenfits/features/auth/domain/usecases/auth_use_cases.dart';
@@ -16,6 +17,7 @@ import 'package:grantsandbenfits/features/auth/presentation/bloc/auth_bloc.dart'
 import 'package:grantsandbenfits/features/bursaries/data/datasources/local_bursary_data_source.dart';
 import 'package:grantsandbenfits/features/bursaries/data/repositories/bursary_repository_impl.dart';
 import 'package:grantsandbenfits/features/bursaries/domain/repositories/bursary_repository.dart';
+import 'package:grantsandbenfits/features/bursaries/domain/usecases/assess_bursary_form.dart';
 import 'package:grantsandbenfits/features/bursaries/domain/usecases/bursary_use_cases.dart';
 import 'package:grantsandbenfits/features/bursaries/presentation/bloc/bursaries_bloc.dart';
 import 'package:grantsandbenfits/features/documents/data/datasources/document_verification_data_source.dart';
@@ -23,6 +25,7 @@ import 'package:grantsandbenfits/features/documents/data/datasources/local_ai_do
 import 'package:grantsandbenfits/features/documents/data/document_audit_logger.dart';
 import 'package:grantsandbenfits/features/documents/data/repositories/document_verification_repository_impl.dart';
 import 'package:grantsandbenfits/features/documents/data/services/document_ocr_service.dart';
+import 'package:grantsandbenfits/features/documents/data/services/hybrid_document_ocr_service.dart';
 import 'package:grantsandbenfits/features/documents/domain/repositories/document_verification_repository.dart';
 import 'package:grantsandbenfits/features/documents/domain/usecases/verify_certified_document.dart';
 import 'package:grantsandbenfits/features/documents/presentation/bloc/document_verification_bloc.dart';
@@ -51,9 +54,13 @@ Future<void> configureDependencies(AppConfig config) async {
   getIt.registerLazySingleton<AuthAuditLogger>(
     () => AuthAuditLogger(getIt()),
   );
+  getIt.registerLazySingleton<LoginMfaService>(
+    () => LoginMfaService(store: getIt(), hasher: getIt()),
+  );
   getIt.registerLazySingleton<AuthRemoteDataSource>(() {
     if (config.useFirebase) {
       return FirebaseAuthRemoteDataSource(
+        mfaService: getIt(),
         googleConfig: GoogleAuthConfig(
           serverClientId: config.googleServerClientId,
           iosClientId: config.googleIosClientId,
@@ -72,6 +79,8 @@ Future<void> configureDependencies(AppConfig config) async {
   getIt.registerLazySingleton(
     () => SignInWithEmail(getIt(), getIt(), getIt()),
   );
+  getIt.registerLazySingleton(() => ConfirmMfaLogin(getIt(), getIt()));
+  getIt.registerLazySingleton(() => ResendMfaCode(getIt()));
   getIt.registerLazySingleton(
     () => SignUpWithEmail(getIt(), getIt(), getIt()),
   );
@@ -91,6 +100,8 @@ Future<void> configureDependencies(AppConfig config) async {
     () => AuthBloc(
       watchAuthState: getIt(),
       signInWithEmail: getIt(),
+      confirmMfaLogin: getIt(),
+      resendMfaCode: getIt(),
       signUpWithEmail: getIt(),
       signInWithGoogle: getIt(),
       sendPasswordReset: getIt(),
@@ -102,9 +113,14 @@ Future<void> configureDependencies(AppConfig config) async {
     ),
   );
 
-  getIt.registerLazySingleton<DocumentOcrService>(
-    MlKitDocumentOcrService.new,
-  );
+  getIt.registerLazySingleton<DocumentOcrService>(() {
+    final local = MlKitDocumentOcrService();
+    if (!config.useGeminiOcr) return local;
+    return HybridDocumentOcrService(
+      local: local,
+      endpoint: config.geminiOcrEndpoint.trim(),
+    );
+  });
   getIt.registerLazySingleton<DocumentAuditLogger>(
     () => DocumentAuditLogger(getIt()),
   );
@@ -147,10 +163,12 @@ Future<void> configureDependencies(AppConfig config) async {
     ),
   );
   getIt.registerLazySingleton(() => SubmitBursaryApplication(getIt()));
+  getIt.registerLazySingleton(AssessBursaryForm.new);
   getIt.registerFactory(
     () => BursariesBloc(
       loadDashboard: getIt(),
       submitApplication: getIt(),
+      assessBursaryForm: getIt(),
     ),
   );
 

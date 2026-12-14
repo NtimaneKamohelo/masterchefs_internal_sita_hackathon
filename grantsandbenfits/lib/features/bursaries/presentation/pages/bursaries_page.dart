@@ -7,6 +7,7 @@ import 'package:grantsandbenfits/core/widgets/form_message.dart';
 import 'package:grantsandbenfits/core/widgets/primary_button.dart';
 import 'package:grantsandbenfits/features/auth/presentation/bloc/auth_bloc.dart';
 import 'package:grantsandbenfits/features/bursaries/domain/entities/bursary_program.dart';
+import 'package:grantsandbenfits/features/bursaries/domain/usecases/assess_bursary_form.dart';
 import 'package:grantsandbenfits/features/bursaries/presentation/bloc/bursaries_bloc.dart';
 import 'package:grantsandbenfits/features/bursaries/presentation/bloc/bursaries_event.dart';
 import 'package:grantsandbenfits/features/bursaries/presentation/bloc/bursaries_state.dart';
@@ -29,6 +30,17 @@ class BursariesPage extends StatelessWidget {
     BursariesState state,
   ) async {
     final bloc = context.read<BursariesBloc>();
+    final assessment = state.formAssessment;
+    final readyAssessment =
+        assessment != null && assessment.bursaryId == bursary.id
+        ? assessment
+        : null;
+
+    if (readyAssessment == null || !readyAssessment.isReadyToSubmit) {
+      bloc.add(BursaryFormAssessRequested(bursary));
+      return;
+    }
+
     final profile = state.profile;
     final matchingDocs = state.approvedDocuments
         .where((doc) => bursary.requiredDocuments.contains(doc.documentType))
@@ -55,7 +67,7 @@ class BursariesPage extends StatelessWidget {
                 ),
                 const SizedBox(height: 6),
                 const Text(
-                  'Your saved profile and approved certified documents are pre-filled below. Confirm to submit.',
+                  'AI confirmed the form pack is complete. Your saved profile and approved documents are pre-filled below.',
                   style: TextStyle(color: AppColors.muted, height: 1.35),
                 ),
                 const SizedBox(height: 16),
@@ -115,7 +127,7 @@ class BursariesPage extends StatelessWidget {
                 else
                   const FormMessage(
                     message:
-                        'No approved SAPS/Post Office documents attached yet. Scan a document first.',
+                        'No approved documents attached yet. Scan a document first.',
                     isError: true,
                   ),
                 const SizedBox(height: 20),
@@ -170,6 +182,20 @@ class BursariesPage extends StatelessWidget {
                 FormMessage(message: state.infoMessage!, isError: false),
                 const SizedBox(height: 12),
               ],
+              if (state.formAssessment != null) ...[
+                _AiFormAssessmentCard(
+                  assessment: state.formAssessment!,
+                  isAssessing: state.isAssessing,
+                  onFixProfile: () =>
+                      _openRouteAndRefresh(context, RoutePaths.profile),
+                  onReuploadDocuments: () =>
+                      _openRouteAndRefresh(context, RoutePaths.documents),
+                  onDismiss: () => context.read<BursariesBloc>().add(
+                    const BursaryFormAssessmentCleared(),
+                  ),
+                ),
+                const SizedBox(height: 16),
+              ],
               Text(
                 'Nationwide & Internal Schemes',
                 style: Theme.of(context).textTheme.titleLarge,
@@ -179,11 +205,148 @@ class BursariesPage extends StatelessWidget {
                 _BursaryCard(
                   bursary: bursary,
                   state: state,
+                  onAssess: () => context.read<BursariesBloc>().add(
+                    BursaryFormAssessRequested(bursary),
+                  ),
                   onApply: () => _confirmOneTapApply(context, bursary, state),
                 ),
             ],
           );
         },
+      ),
+    );
+  }
+}
+
+class _AiFormAssessmentCard extends StatelessWidget {
+  const _AiFormAssessmentCard({
+    required this.assessment,
+    required this.isAssessing,
+    required this.onFixProfile,
+    required this.onReuploadDocuments,
+    required this.onDismiss,
+  });
+
+  final BursaryFormAssessment assessment;
+  final bool isAssessing;
+  final VoidCallback onFixProfile;
+  final VoidCallback onReuploadDocuments;
+  final VoidCallback onDismiss;
+
+  @override
+  Widget build(BuildContext context) {
+    final ready = assessment.isReadyToSubmit;
+    return Container(
+      padding: const EdgeInsets.all(16),
+      decoration: BoxDecoration(
+        color: ready ? AppColors.successSurface : const Color(0xFFFFF7E8),
+        borderRadius: BorderRadius.circular(14),
+        border: Border.all(
+          color: ready ? AppColors.forest : const Color(0xFFD4A017),
+        ),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              Icon(
+                ready ? Icons.verified_outlined : Icons.rule_folder_outlined,
+                color: ready ? AppColors.forestDark : const Color(0xFF7A5600),
+              ),
+              const SizedBox(width: 8),
+              Expanded(
+                child: Text(
+                  'AI Form Assessment — ${assessment.bursaryName}',
+                  style: TextStyle(
+                    fontWeight: FontWeight.w700,
+                    color: ready
+                        ? AppColors.forestDark
+                        : const Color(0xFF7A5600),
+                  ),
+                ),
+              ),
+              IconButton(
+                onPressed: onDismiss,
+                icon: const Icon(Icons.close, size: 18),
+                tooltip: 'Dismiss',
+              ),
+            ],
+          ),
+          if (isAssessing)
+            const Padding(
+              padding: EdgeInsets.symmetric(vertical: 8),
+              child: LinearProgressIndicator(),
+            ),
+          Text(
+            assessment.summary,
+            style: const TextStyle(height: 1.35),
+          ),
+          const SizedBox(height: 6),
+          Text(
+            '${(assessment.confidence * 100).round()}% confidence',
+            style: const TextStyle(
+              fontSize: 12,
+              fontWeight: FontWeight.w600,
+              color: AppColors.muted,
+            ),
+          ),
+          const SizedBox(height: 10),
+          for (final check in assessment.checks)
+            Padding(
+              padding: const EdgeInsets.only(bottom: 8),
+              child: Row(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Icon(
+                    check.passed
+                        ? Icons.check_circle_outline
+                        : Icons.error_outline,
+                    size: 18,
+                    color: check.passed ? AppColors.forest : AppColors.danger,
+                  ),
+                  const SizedBox(width: 8),
+                  Expanded(
+                    child: Text(
+                      '${check.ruleCode}: ${check.detail}',
+                      style: const TextStyle(fontSize: 13, height: 1.35),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          Text(
+            assessment.actionGuidance,
+            style: const TextStyle(
+              fontWeight: FontWeight.w600,
+              height: 1.35,
+            ),
+          ),
+          if (!ready) ...[
+            const SizedBox(height: 12),
+            Wrap(
+              spacing: 8,
+              runSpacing: 8,
+              children: [
+                if (assessment.missingFields.isNotEmpty)
+                  OutlinedButton.icon(
+                    onPressed: onFixProfile,
+                    icon: const Icon(Icons.person_outline, size: 18),
+                    label: const Text('Fix profile fields'),
+                  ),
+                if (assessment.missingDocuments.isNotEmpty)
+                  FilledButton.icon(
+                    style: FilledButton.styleFrom(
+                      backgroundColor: AppColors.forestDark,
+                    ),
+                    onPressed: onReuploadDocuments,
+                    icon: const Icon(Icons.upload_file, size: 18),
+                    label: const Text('Re-upload documents'),
+                  ),
+              ],
+            ),
+          ],
+        ],
       ),
     );
   }
@@ -276,11 +439,13 @@ class _BursaryCard extends StatelessWidget {
   const _BursaryCard({
     required this.bursary,
     required this.state,
+    required this.onAssess,
     required this.onApply,
   });
 
   final BursaryProgram bursary;
   final BursariesState state;
+  final VoidCallback onAssess;
   final VoidCallback onApply;
 
   @override
@@ -289,6 +454,9 @@ class _BursaryCard extends StatelessWidget {
     final approvedTypes = {
       for (final doc in state.approvedDocuments) doc.documentType,
     };
+    final assessedReady =
+        state.formAssessment?.bursaryId == bursary.id &&
+        state.formAssessment?.isReadyToSubmit == true;
 
     return Card(
       elevation: 0,
@@ -389,10 +557,23 @@ class _BursaryCard extends StatelessWidget {
                 ),
               ),
             const SizedBox(height: 14),
+            OutlinedButton.icon(
+              onPressed: applied || state.isAssessing ? null : onAssess,
+              icon: const Icon(Icons.auto_awesome_outlined, size: 18),
+              label: Text(
+                state.isAssessing &&
+                        state.formAssessment?.bursaryId == bursary.id
+                    ? 'AI Assessing Form...'
+                    : 'AI Assess Application Form',
+              ),
+            ),
+            const SizedBox(height: 8),
             PrimaryButton(
               label: applied
                   ? 'Submitted — Pending Official Review'
-                  : 'One-Tap Apply (Pre-filled)',
+                  : assessedReady
+                  ? 'One-Tap Apply (AI Ready)'
+                  : 'Assess then Apply',
               isLoading: state.isSubmitting,
               onPressed: applied ? null : onApply,
             ),
