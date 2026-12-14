@@ -85,11 +85,11 @@ class DocumentsPage extends StatelessWidget {
               const SizedBox(height: 8),
               const Text(
                 'SA IDs must be certified by SAPS or Post Office (within 3 months). '
-                    'Bursary / Application Forms need completeness only — no certification '
+                    'Bursary / Application Forms need completeness only'
                     '(digitally filled PDFs are read from embedded form text, not just scans). '
-                    'Academic Transcripts need a recognised SA university crest/emblem, stamp, and signature — no certification. '
-                    'Payslips need company name and Total Guaranteed Package — no certification. '
-                    'Proof of Address is validated from major SA banks (Residential & Postal Address). '
+                    'Academic Transcripts need a recognised SA university crest/emblem, stamp, and signature. '
+                    'Payslips need company name and Total Guaranteed Package'
+                    'Proof of Address is validated from major SA banks (Residential & Postal Address).'
                     'PDF, JPG, or PNG up to 5 MB.',
                 style: TextStyle(color: AppColors.muted, height: 1.4),
               ),
