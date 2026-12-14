@@ -7,6 +7,7 @@ import 'package:grantsandbenfits/core/error/result.dart';
 import 'package:grantsandbenfits/core/theme/app_colors.dart';
 import 'package:grantsandbenfits/features/auth/presentation/bloc/auth_bloc.dart';
 import 'package:grantsandbenfits/features/auth/presentation/bloc/auth_event.dart';
+import 'package:grantsandbenfits/features/documents/domain/entities/document_type.dart';
 import 'package:grantsandbenfits/features/documents/domain/repositories/document_verification_repository.dart';
 import 'package:grantsandbenfits/features/profile/domain/entities/user_profile.dart';
 import 'package:grantsandbenfits/features/profile/domain/repositories/profile_repository.dart';
@@ -21,6 +22,8 @@ class HomePage extends StatefulWidget {
 class _HomePageState extends State<HomePage> {
   bool _profileDone = false;
   int _approvedDocsCount = 0;
+  bool _hasApprovedId = false;
+  bool _hasApprovedBursaryForm = false;
 
   @override
   void initState() {
@@ -41,6 +44,12 @@ class _HomePageState extends State<HomePage> {
       _profileDone =
           profileResult is Ok<UserProfile?> && profileResult.value != null;
       _approvedDocsCount = approvedDocs.length;
+      _hasApprovedId = approvedDocs.any(
+        (doc) => doc.documentType == DocumentType.southAfricanId,
+      );
+      _hasApprovedBursaryForm = approvedDocs.any(
+        (doc) => doc.documentType == DocumentType.applicationForm,
+      );
     });
   }
 
@@ -63,7 +72,9 @@ class _HomePageState extends State<HomePage> {
         ? user!.displayName
         : 'there';
     final docsDone = _approvedDocsCount > 0;
-    final canApplyBursaries = _profileDone && docsDone;
+    // Apply unlocks once SA ID + bursary application form are validated.
+    final canApplyBursaries =
+        _profileDone && _hasApprovedId && _hasApprovedBursaryForm;
 
     return Scaffold(
       appBar: AppBar(
@@ -125,13 +136,16 @@ class _HomePageState extends State<HomePage> {
           ),
           _StepCard(
             stepNumber: 2,
-            title: 'Upload & Validate Certified Documents',
+            title: 'Upload & Validate Documents',
             detail:
-                'Upload SAPS or Post Office certified documents. The AI agent scans authenticity and applies POPIA masking.',
-            completed: docsDone,
+                'Upload your SA ID (SAPS/Post Office certified) and bursary application form (no certification). '
+                'Transcripts need SA university crest, stamp, and signature; payslips need company name and Total Guaranteed Package.',
+            completed: _hasApprovedId && _hasApprovedBursaryForm,
             locked: !_profileDone,
-            badge: docsDone
-                ? '$_approvedDocsCount approved'
+            badge: _hasApprovedId && _hasApprovedBursaryForm
+                ? 'ID + Form ready ($_approvedDocsCount approved)'
+                : docsDone
+                ? 'Need ID & Form'
                 : (_profileDone ? 'Next step' : 'Complete Step 1'),
             onTap: _profileDone
                 ? () => _openAndRefresh(RoutePaths.documents)
@@ -143,14 +157,22 @@ class _HomePageState extends State<HomePage> {
             stepNumber: 3,
             title: 'Apply for Bursaries (SITA & NSFAS)',
             detail:
-                'View available bursaries and apply in one tap with your profile and approved certified documents pre-attached.',
+                'Unlocked after profile, validated SA ID, and bursary application form are ready. Other docs can still be attached.',
             completed: false,
             locked: !canApplyBursaries,
-            badge: canApplyBursaries ? 'Ready' : 'Complete Steps 1 & 2',
+            badge: canApplyBursaries
+                ? 'Ready'
+                : !_profileDone
+                ? 'Complete Step 1'
+                : !_hasApprovedId
+                ? 'Upload SA ID'
+                : !_hasApprovedBursaryForm
+                ? 'Upload bursary form'
+                : 'Complete Step 2',
             onTap: canApplyBursaries
                 ? () => _openAndRefresh(RoutePaths.bursaries)
                 : () => _showStepLockedMessage(
-                    'Complete your Profile and validate at least one certified document first.',
+                    'Upload and validate your SA ID and Bursary Application Form to unlock Apply.',
                   ),
           ),
           _StepCard(

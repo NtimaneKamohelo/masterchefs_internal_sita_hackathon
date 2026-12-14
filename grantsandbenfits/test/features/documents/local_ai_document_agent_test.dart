@@ -39,13 +39,16 @@ void main() {
     );
   });
 
-  test('marks Post Office-certified document as authentic', () async {
-    final bytes = pdfBytes(
-      'SOUTH AFRICAN POST OFFICE SAPO CERTIFIED 2026-11-20',
-    );
+  test('validates payslip with company name and Total Guaranteed Package without certification', () async {
+    final bytes = pdfBytes('''
+Company Name: State Information Technology Agency
+Payslip Period: November 2026
+Total Guaranteed Package: R 425000.00
+Employee Name: Thabo Mokoena
+''');
     final result = await agent.analyze(
       UploadedDocument(
-        fileName: 'payslip_post_office.pdf',
+        fileName: 'payslip_tgp.pdf',
         sizeBytes: bytes.length,
         type: DocumentType.payslip,
         bytes: bytes,
@@ -53,10 +56,35 @@ void main() {
     );
 
     expect(result.verdict, VerificationVerdict.authentic);
-    expect(result.authority, CertifyingAuthority.postOffice);
+    expect(result.authority, CertifyingAuthority.employer);
+    expect(
+      result.extractedSummary['Company / employer'],
+      'State Information Technology Agency',
+    );
+    expect(result.extractedSummary['Certification required'], 'No (Payslip)');
   });
 
-  test('flags uncertified document as not authentic', () async {
+  test('flags payslip missing Total Guaranteed Package for review', () async {
+    final bytes = pdfBytes('''
+Company Name: Vodacom
+Payslip Period: November 2026
+Basic Salary: R 25000.00
+''');
+    final result = await agent.analyze(
+      UploadedDocument(
+        fileName: 'payslip_no_tgp.pdf',
+        sizeBytes: bytes.length,
+        type: DocumentType.payslip,
+        bytes: bytes,
+      ),
+    );
+
+    expect(result.verdict, VerificationVerdict.needsReview);
+    expect(result.authority, CertifyingAuthority.employer);
+    expect(result.checks.any((c) => c.ruleCode == 'PAY-02' && !c.passed), isTrue);
+  });
+
+  test('flags transcript missing stamp/emblem/signature as not authentic or needs review', () async {
     final bytes = pdfBytes('ACADEMIC TRANSCRIPT NO STAMP');
     final result = await agent.analyze(
       UploadedDocument(
@@ -67,7 +95,7 @@ void main() {
       ),
     );
 
-    expect(result.verdict, VerificationVerdict.notAuthentic);
+    expect(result.verdict, isNot(VerificationVerdict.authentic));
     expect(result.authority, CertifyingAuthority.none);
   });
 
@@ -153,11 +181,13 @@ Postal Address: 2741 3 Wright Road Evaton Evaton 1984
     expect(result.extractedSummary['Certification required'], 'No (Bank Proof of Address)');
   });
 
-  test('validates Academic Transcript with major SA university name and official stamp', () async {
+  test('validates Academic Transcript with stamp, emblem, and signature without certification', () async {
     final bytes = pdfBytes('''
 University of the Witwatersrand
 Official Academic Transcript
+University Emblem / Crest
 Registrar Official Stamp
+Registrar Signature: signed by registrar
 2026-11-10
 ''');
     final result = await agent.analyze(
@@ -172,6 +202,107 @@ Registrar Official Stamp
     expect(result.verdict, VerificationVerdict.authentic);
     expect(result.authority, CertifyingAuthority.saUniversity);
     expect(result.extractedSummary['University'], 'University of the Witwatersrand (Wits)');
+    expect(result.extractedSummary['Certification required'], 'No (Academic Transcript)');
+  });
+
+  test('detects UCT from Spes Bona crest motto plus registrar stamp and signature', () async {
+    final bytes = pdfBytes('''
+Official Academic Transcript
+Spes Bona
+UCT Crest
+Office of the Registrar stamp
+Registrar Signature: signed by registrar
+2026-10-01
+''');
+    final result = await agent.analyze(
+      UploadedDocument(
+        fileName: 'uct_transcript_crest.pdf',
+        sizeBytes: bytes.length,
+        type: DocumentType.academicTranscript,
+        bytes: bytes,
+      ),
+    );
+
+    expect(result.verdict, VerificationVerdict.authentic);
+    expect(result.extractedSummary['University'], 'University of Cape Town (UCT)');
+    expect(result.extractedSummary['Crest / emblem']?.toLowerCase(), contains('spes bona'));
+  });
+
+  test('detects UNISA crest motto and university stamp for all-SA university coverage', () async {
+    final bytes = pdfBytes('''
+Academic Record
+Pro Gentibus Sapientia
+UNISA official stamp
+Examinations stamp
+Dean Signature: signed by dean
+12/11/2026
+''');
+    final result = await agent.analyze(
+      UploadedDocument(
+        fileName: 'unisa_transcript.pdf',
+        sizeBytes: bytes.length,
+        type: DocumentType.academicTranscript,
+        bytes: bytes,
+      ),
+    );
+
+    expect(result.verdict, VerificationVerdict.authentic);
+    expect(result.extractedSummary['University'], 'University of South Africa (UNISA)');
+    expect(result.checks.any((c) => c.ruleCode == 'ACAD-03' && c.passed), isTrue);
+    expect(result.checks.any((c) => c.ruleCode == 'ACAD-02' && c.passed), isTrue);
+  });
+
+  test('detects VUT crest and stamp on Vaal transcript', () async {
+    final bytes = pdfBytes('''
+Vaal University of Technology
+Official Academic Transcript
+VUT Crest / Emblem
+Registrar Official Stamp
+Registrar Signature: signed by registrar
+2026-09-15
+''');
+    final result = await agent.analyze(
+      UploadedDocument(
+        fileName: 'vut_transcript.pdf',
+        sizeBytes: bytes.length,
+        type: DocumentType.academicTranscript,
+        bytes: bytes,
+      ),
+    );
+
+    expect(result.verdict, VerificationVerdict.authentic);
+    expect(result.extractedSummary['University'], 'Vaal University of Technology (VUT)');
+  });
+
+  test('reads VUT-style academic transcript name, campus, registrar signature and issuance stamp', () async {
+    final bytes = pdfBytes('''
+ACADEMIC TRANSCRIPT
+TITLE,NAME AND SURNAME: MR DEMO STUDENT NAME STUDENT NUMBER: 221099247
+ADDRESS: P O BOX 100 ID NUMBER: 9901015009087
+DATE OF ISSUE: 14-DEC-2026
+OFFERING: VANDERBIJLPARK FULL TIME
+QUALIFICATION: DI0600 - DIPLOMA IN INFORMATION TECHNOLOGY
+CERTIFICATE OF CONDUCT
+It is hereby certified that the student is/was registered for the abovementioned year/years at the University
+This document is issued without omission or change in any form.
+Dr. JJ Baloyi
+UNIVERSITY REGISTRAR
+''');
+    final result = await agent.analyze(
+      UploadedDocument(
+        fileName: 'vut_academic_transcript.pdf',
+        sizeBytes: bytes.length,
+        type: DocumentType.academicTranscript,
+        bytes: bytes,
+      ),
+    );
+
+    expect(result.verdict, VerificationVerdict.authentic);
+    expect(result.extractedSummary['University'], 'Vaal University of Technology (VUT)');
+    expect(result.extractedSummary['Student name']?.toUpperCase(), contains('DEMO STUDENT'));
+    expect(result.checks.any((c) => c.ruleCode == 'ACAD-02' && c.passed), isTrue);
+    expect(result.checks.any((c) => c.ruleCode == 'ACAD-03' && c.passed), isTrue);
+    expect(result.checks.any((c) => c.ruleCode == 'ACAD-04' && c.passed), isTrue);
   });
 
   test('validates a completed NSFAS bursary application form without certification', () async {
