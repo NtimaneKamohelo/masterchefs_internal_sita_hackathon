@@ -23,7 +23,7 @@ class SignInWithEmail {
   final LoginRateLimiter _limiter;
   final BotProtection _bots;
 
-  Future<Result<AppUser>> call({
+  Future<Result<AuthSession>> call({
     required String email,
     required String password,
     required String honeypot,
@@ -53,6 +53,53 @@ class SignInWithEmail {
         await _limiter.recordFailure(bucket);
     }
     return result;
+  }
+}
+
+class ConfirmMfaLogin {
+  const ConfirmMfaLogin(this._repository, this._limiter);
+
+  final AuthRepository _repository;
+  final LoginRateLimiter _limiter;
+
+  Future<Result<AppUser>> call({
+    required String email,
+    required String code,
+  }) async {
+    final normalized = InputValidator.normalizeEmail(email);
+    final emailError = InputValidator.email(normalized);
+    if (emailError != null) return Err(ValidationFailure(emailError));
+    final codeError = InputValidator.verificationCode(code);
+    if (codeError != null) return Err(ValidationFailure(codeError));
+
+    final bucket = 'mfa:$normalized';
+    final limited = await _limiter.rejectionReason(bucket);
+    if (limited != null) return Err(RateLimitFailure(limited));
+
+    final result = await _repository.confirmMfaLogin(
+      email: normalized,
+      code: code.trim(),
+    );
+    switch (result) {
+      case Ok():
+        await _limiter.recordSuccess(bucket);
+      case Err():
+        await _limiter.recordFailure(bucket);
+    }
+    return result;
+  }
+}
+
+class ResendMfaCode {
+  const ResendMfaCode(this._repository);
+
+  final AuthRepository _repository;
+
+  Future<Result<String?>> call({required String email}) async {
+    final normalized = InputValidator.normalizeEmail(email);
+    final emailError = InputValidator.email(normalized);
+    if (emailError != null) return Err(ValidationFailure(emailError));
+    return _repository.resendMfaCode(email: normalized);
   }
 }
 

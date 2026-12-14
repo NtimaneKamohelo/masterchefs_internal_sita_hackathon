@@ -52,5 +52,13 @@ void main() {
       authRedirect(status: AuthStatus.authenticated, location: RoutePaths.home),
       isNull,
     );
+    expect(
+      authRedirect(status: AuthStatus.mfaRequired, location: RoutePaths.home),
+      RoutePaths.login,
+    );
+    expect(
+      authRedirect(status: AuthStatus.mfaRequired, location: RoutePaths.login),
+      isNull,
+    );
   });
 }

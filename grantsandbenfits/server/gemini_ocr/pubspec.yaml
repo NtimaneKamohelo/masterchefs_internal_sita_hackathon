@@ -1,0 +1,14 @@
+name: gemini_ocr_proxy
+description: Trusted local proxy that calls Gemini for OCR refinement. API key never leaves this process.
+publish_to: "none"
+
+environment:
+  sdk: ^3.11.0
+
+dependencies:
+  shelf: ^1.4.2
+  shelf_router: ^1.1.4
+  http: ^1.2.2
+
+dev_dependencies:
+  lints: ^5.1.1

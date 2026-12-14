@@ -14,6 +14,9 @@ enum VerificationVerdict {
 enum CertifyingAuthority {
   saps('South African Police Service (SAPS)'),
   postOffice('South African Post Office (SAPO)'),
+  saBank('Major South African Bank'),
+  saUniversity('South African University Registrar'),
+  applicationForm('Bursary / Application Form'),
   unknown('Unrecognised Authority'),
   none('No Certification Stamp Found');
 
@@ -21,7 +24,12 @@ enum CertifyingAuthority {
 
   final String label;
 
-  bool get isApproved => this == saps || this == postOffice;
+  bool get isApproved =>
+      this == saps ||
+      this == postOffice ||
+      this == saBank ||
+      this == saUniversity ||
+      this == applicationForm;
 }
 
 class VerificationCheck extends Equatable {

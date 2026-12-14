@@ -29,6 +29,8 @@ void main() {
     final bloc = AuthBloc(
       watchAuthState: WatchAuthState(repository),
       signInWithEmail: SignInWithEmail(repository, limiter, bots),
+      confirmMfaLogin: ConfirmMfaLogin(repository, limiter),
+      resendMfaCode: ResendMfaCode(repository),
       signUpWithEmail: SignUpWithEmail(repository, limiter, bots),
       signInWithGoogle: SignInWithGoogle(repository, limiter, bots),
       sendPasswordReset: SendPasswordReset(repository, limiter, bots),

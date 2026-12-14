@@ -4,6 +4,7 @@ import 'package:google_sign_in/google_sign_in.dart';
 import 'package:grantsandbenfits/core/security/content_sanitizer.dart';
 import 'package:grantsandbenfits/features/auth/data/auth_exception.dart';
 import 'package:grantsandbenfits/features/auth/data/datasources/auth_remote_data_source.dart';
+import 'package:grantsandbenfits/features/auth/data/login_mfa_service.dart';
 import 'package:grantsandbenfits/features/auth/domain/entities/app_user.dart';
 import 'package:grantsandbenfits/features/auth/domain/entities/auth_session.dart';
 
@@ -19,12 +20,18 @@ class GoogleAuthConfig {
 class FirebaseAuthRemoteDataSource implements AuthRemoteDataSource {
   FirebaseAuthRemoteDataSource({
     FirebaseAuth? auth,
+    required LoginMfaService mfaService,
     this.googleConfig = const GoogleAuthConfig(),
-  }) : _auth = auth ?? FirebaseAuth.instance;
+  }) : _auth = auth ?? FirebaseAuth.instance,
+       _mfa = mfaService;
 
   final FirebaseAuth _auth;
+  final LoginMfaService _mfa;
   final GoogleAuthConfig googleConfig;
   bool _googleReady = false;
+  /// After password success we keep the Firebase session but still require MFA
+  /// confirmation before the app treats the user as fully signed in.
+  AppUser? _mfaPendingUser;
 
   @override
   bool get issuesOutOfBandCodes => false;
@@ -35,7 +42,7 @@ class FirebaseAuthRemoteDataSource implements AuthRemoteDataSource {
   }
 
   @override
-  Future<AppUser> signInWithEmail({
+  Future<AuthSession> signInWithEmail({
     required String email,
     required String password,
   }) async {
@@ -46,9 +53,46 @@ class FirebaseAuthRemoteDataSource implements AuthRemoteDataSource {
       );
       final user = credential.user;
       if (user == null) throw _invalidCredentials;
-      return _map(user);
+      final mapped = _map(user);
+      _mfaPendingUser = mapped;
+      final mfaCode = await _mfa.issueChallenge(mapped.email);
+      return AuthSession(user: mapped, demoCode: mfaCode);
+    } on MfaException catch (error) {
+      throw AuthException(error.message);
     } on FirebaseAuthException catch (error) {
       throw AuthException(_messageFor(error));
+    }
+  }
+
+  @override
+  Future<AppUser> confirmMfaLogin({
+    required String email,
+    required String code,
+  }) async {
+    try {
+      await _mfa.verifyChallenge(email: email, code: code);
+      final current = _auth.currentUser;
+      if (current == null) {
+        throw const AuthException('Sign in with your password again.');
+      }
+      _mfaPendingUser = null;
+      return _map(current);
+    } on MfaException catch (error) {
+      throw AuthException(error.message);
+    }
+  }
+
+  @override
+  Future<String?> resendMfaCode({required String email}) async {
+    try {
+      if (_mfaPendingUser == null && _auth.currentUser == null) {
+        throw const AuthException(
+          'Sign in with your password again before requesting a new MFA code.',
+        );
+      }
+      return _mfa.issueChallenge(email);
+    } on MfaException catch (error) {
+      throw AuthException(error.message);
     }
   }
 
@@ -196,6 +240,8 @@ class FirebaseAuthRemoteDataSource implements AuthRemoteDataSource {
 
   @override
   Future<void> signOut() async {
+    _mfaPendingUser = null;
+    await _mfa.clearPending();
     try {
       await GoogleSignIn.instance.signOut();
     } catch (_) {

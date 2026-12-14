@@ -127,6 +127,19 @@ final class AuthVerificationConfirmed extends AuthEvent {
   List<Object?> get props => [code];
 }
 
+final class AuthMfaConfirmed extends AuthEvent {
+  const AuthMfaConfirmed(this.code);
+
+  final String code;
+
+  @override
+  List<Object?> get props => [code];
+}
+
+final class AuthMfaResendRequested extends AuthEvent {
+  const AuthMfaResendRequested();
+}
+
 final class AuthSignOutRequested extends AuthEvent {
   const AuthSignOutRequested();
 }

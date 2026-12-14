@@ -12,6 +12,8 @@ class AuthBloc extends Bloc<AuthEvent, AuthState> {
   AuthBloc({
     required WatchAuthState watchAuthState,
     required SignInWithEmail signInWithEmail,
+    required ConfirmMfaLogin confirmMfaLogin,
+    required ResendMfaCode resendMfaCode,
     required SignUpWithEmail signUpWithEmail,
     required SignInWithGoogle signInWithGoogle,
     required SendPasswordReset sendPasswordReset,
@@ -22,6 +24,8 @@ class AuthBloc extends Bloc<AuthEvent, AuthState> {
     required bool issuesOutOfBandCodes,
   }) : _watchAuthState = watchAuthState,
        _signInWithEmail = signInWithEmail,
+       _confirmMfaLogin = confirmMfaLogin,
+       _resendMfaCode = resendMfaCode,
        _signUpWithEmail = signUpWithEmail,
        _signInWithGoogle = signInWithGoogle,
        _sendPasswordReset = sendPasswordReset,
@@ -33,6 +37,8 @@ class AuthBloc extends Bloc<AuthEvent, AuthState> {
     on<AuthStarted>(_onStarted);
     on<AuthUserChanged>(_onUserChanged);
     on<AuthSignInRequested>(_onSignIn);
+    on<AuthMfaConfirmed>(_onMfaConfirmed);
+    on<AuthMfaResendRequested>(_onMfaResend);
     on<AuthSignUpRequested>(_onSignUp);
     on<AuthGoogleSignInRequested>(_onGoogle);
     on<AuthPasswordResetRequested>(_onPasswordReset);
@@ -44,6 +50,8 @@ class AuthBloc extends Bloc<AuthEvent, AuthState> {
 
   final WatchAuthState _watchAuthState;
   final SignInWithEmail _signInWithEmail;
+  final ConfirmMfaLogin _confirmMfaLogin;
+  final ResendMfaCode _resendMfaCode;
   final SignUpWithEmail _signUpWithEmail;
   final SignInWithGoogle _signInWithGoogle;
   final SendPasswordReset _sendPasswordReset;
@@ -52,6 +60,7 @@ class AuthBloc extends Bloc<AuthEvent, AuthState> {
   final ConfirmEmailVerification _confirmEmailVerification;
   final SignOut _signOut;
   StreamSubscription<AppUser?>? _authSubscription;
+  bool _mfaPending = false;
 
   Future<void> _onStarted(AuthStarted event, Emitter<AuthState> emit) async {
     await _authSubscription?.cancel();
@@ -67,6 +76,11 @@ class AuthBloc extends Bloc<AuthEvent, AuthState> {
 
   void _onUserChanged(AuthUserChanged event, Emitter<AuthState> emit) {
     final user = event.user;
+    // While MFA is pending, ignore auth-stream churn (including local
+    // session clears) until the user confirms MFA or explicitly signs out.
+    if (_mfaPending) {
+      return;
+    }
     emit(
       state.copyWith(
         status: _statusFor(user),
@@ -74,6 +88,8 @@ class AuthBloc extends Bloc<AuthEvent, AuthState> {
         clearUser: user == null,
         clearVerificationCode: user == null || user.emailVerified,
         clearResetCode: user != null,
+        clearMfaCode: true,
+        clearMfaEmail: true,
       ),
     );
   }
@@ -95,7 +111,97 @@ class AuthBloc extends Bloc<AuthEvent, AuthState> {
       honeypot: event.honeypot,
       formOpenedAt: event.formOpenedAt,
     );
-    _emitAuthResult(result, emit);
+    if (isClosed) return;
+    switch (result) {
+      case Ok(:final value):
+        _mfaPending = true;
+        emit(
+          state.copyWith(
+            isSubmitting: false,
+            status: AuthStatus.mfaRequired,
+            user: value.user,
+            mfaEmail: value.user.email,
+            mfaCode: value.demoCode,
+            clearMfaCode: value.demoCode == null,
+            clearError: true,
+            infoMessage:
+                'Password verified. Enter your 6-digit MFA code to finish signing in.',
+          ),
+        );
+      case Err(:final failure):
+        _emitFailure(failure, emit);
+    }
+  }
+
+  Future<void> _onMfaConfirmed(
+    AuthMfaConfirmed event,
+    Emitter<AuthState> emit,
+  ) async {
+    final email = state.mfaEmail ?? state.user?.email;
+    if (email == null || email.isEmpty) {
+      emit(
+        state.copyWith(
+          errorMessage: 'Sign in with your password again.',
+          clearInfo: true,
+        ),
+      );
+      return;
+    }
+    emit(state.copyWith(isSubmitting: true, clearError: true, clearInfo: true));
+    final result = await _confirmMfaLogin(email: email, code: event.code);
+    if (isClosed) return;
+    switch (result) {
+      case Ok(:final value):
+        _mfaPending = false;
+        emit(
+          state.copyWith(
+            isSubmitting: false,
+            status: _statusFor(value),
+            user: value,
+            clearMfaCode: true,
+            clearMfaEmail: true,
+            clearError: true,
+            infoMessage: 'MFA verified. You are signed in.',
+          ),
+        );
+      case Err(:final failure):
+        _emitFailure(failure, emit);
+    }
+  }
+
+  Future<void> _onMfaResend(
+    AuthMfaResendRequested event,
+    Emitter<AuthState> emit,
+  ) async {
+    final email = state.mfaEmail ?? state.user?.email;
+    if (email == null || email.isEmpty) {
+      emit(
+        state.copyWith(
+          errorMessage: 'Sign in with your password again.',
+          clearInfo: true,
+        ),
+      );
+      return;
+    }
+    emit(state.copyWith(isSubmitting: true, clearError: true, clearInfo: true));
+    final result = await _resendMfaCode(email: email);
+    if (isClosed) return;
+    switch (result) {
+      case Ok(:final value):
+        emit(
+          state.copyWith(
+            isSubmitting: false,
+            mfaCode: value,
+            clearMfaCode: value == null,
+            clearError: true,
+            infoMessage: value == null
+                ? 'A new MFA code was sent.'
+                : 'A new MFA code is ready on this device.',
+          ),
+        );
+      case Err(:final failure):
+        _emitFailure(failure, emit);
+    }
   }
 
   Future<void> _onSignUp(
@@ -240,6 +346,7 @@ class AuthBloc extends Bloc<AuthEvent, AuthState> {
       case Ok():
         await _signOut();
         if (isClosed) return;
+        _mfaPending = false;
         emit(
           AuthState(
             status: AuthStatus.unauthenticated,
@@ -261,6 +368,7 @@ class AuthBloc extends Bloc<AuthEvent, AuthState> {
     if (isClosed) return;
     switch (result) {
       case Ok():
+        _mfaPending = false;
         emit(
           AuthState(
             status: AuthStatus.unauthenticated,
@@ -287,6 +395,8 @@ class AuthBloc extends Bloc<AuthEvent, AuthState> {
             user: value,
             clearError: true,
             clearVerificationCode: clearVerificationCode || value.emailVerified,
+            clearMfaCode: true,
+            clearMfaEmail: true,
           ),
         );
       case Err(:final failure):

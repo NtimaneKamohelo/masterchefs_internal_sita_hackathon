@@ -146,7 +146,7 @@ class LocalAuthRemoteDataSource implements AuthRemoteDataSource {
   }
 
   @override
-  Future<AppUser> signInWithEmail({
+  Future<AuthSession> signInWithEmail({
     required String email,
     required String password,
   }) {
@@ -160,8 +160,47 @@ class LocalAuthRemoteDataSource implements AuthRemoteDataSource {
         throw _invalidCredentials;
       }
       if (!_hasher.verify(password, hash)) throw _invalidCredentials;
+      // Factor 1 passed — require MFA before opening a session.
+      if (_current != null) {
+        await _clearSession();
+      }
+      final mfaCode = await _issueChallenge(
+        StorageKeys.mfaChallenge(normalized),
+      );
+      await _store.write(StorageKeys.mfaPendingEmail, normalized);
+      return AuthSession(user: stored.toEntity(), demoCode: mfaCode);
+    });
+  }
+
+  @override
+  Future<AppUser> confirmMfaLogin({
+    required String email,
+    required String code,
+  }) {
+    return _sync(() async {
+      final normalized = InputValidator.normalizeEmail(email);
+      final users = await _readUsers();
+      final stored = users[normalized];
+      if (stored == null) throw _invalidCode;
+      await _consumeChallenge(StorageKeys.mfaChallenge(normalized), code);
+      await _store.delete(StorageKeys.mfaPendingEmail);
       await _persistSession(stored);
       return stored.toEntity();
+    });
+  }
+
+  @override
+  Future<String?> resendMfaCode({required String email}) {
+    return _sync(() async {
+      final normalized = InputValidator.normalizeEmail(email);
+      final pending = await _store.read(StorageKeys.mfaPendingEmail);
+      final users = await _readUsers();
+      if (pending != normalized || !users.containsKey(normalized)) {
+        throw const AuthException(
+          'Sign in with your password again before requesting a new MFA code.',
+        );
+      }
+      return _issueChallenge(StorageKeys.mfaChallenge(normalized));
     });
   }
 
@@ -317,7 +356,14 @@ class LocalAuthRemoteDataSource implements AuthRemoteDataSource {
 
   @override
   Future<void> signOut() {
-    return _sync(_clearSession);
+    return _sync(() async {
+      final pending = await _store.read(StorageKeys.mfaPendingEmail);
+      if (pending != null && pending.isNotEmpty) {
+        await _store.delete(StorageKeys.mfaChallenge(pending));
+      }
+      await _store.delete(StorageKeys.mfaPendingEmail);
+      await _clearSession();
+    });
   }
 
   Future<T> _sync<T>(Future<T> Function() action) {
