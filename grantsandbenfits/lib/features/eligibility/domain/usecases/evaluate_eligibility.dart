@@ -21,7 +21,7 @@ class EvaluateEligibility {
     DocumentType.payslip,
     DocumentType.academicTranscript,
     DocumentType.proofOfResidence,
-    DocumentType.bankStatement,
+    //DocumentType.bankStatement,
     DocumentType.applicationForm,
   ];
 

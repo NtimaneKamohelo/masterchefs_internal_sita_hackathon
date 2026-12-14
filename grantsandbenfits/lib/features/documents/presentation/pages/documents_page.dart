@@ -88,7 +88,7 @@ class DocumentsPage extends StatelessWidget {
                     'Proof of Address is validated from major SA banks (Residential & Postal Address, no certification needed). '
                     'Academic Transcripts require a major SA university name and stamp. '
                     'Bursary / Application Forms are assessed for completeness (filled fields, signature, date) — no certification needed. '
-                    'OCR uses on-device ML Kit, optionally refined by Gemini via a trusted server endpoint. '
+                    //'OCR uses on-device ML Kit, optionally refined by Gemini via a trusted server endpoint. '
                     'PDF, JPG, or PNG up to 5 MB.',
                 style: TextStyle(color: AppColors.muted, height: 1.4),
               ),
@@ -155,7 +155,7 @@ class DocumentsPage extends StatelessWidget {
                 onPressed: () => _pickAndScan(context, state.selectedType),
               ),
               const SizedBox(height: 18),
-              const Text(
+              /*const Text(
                 'Quick synthetic demo samples',
                 style: TextStyle(
                   fontWeight: FontWeight.w700,
@@ -270,7 +270,7 @@ class DocumentsPage extends StatelessWidget {
                     ),
                   ),
                 ],
-              ),
+              ),**/
               if (state.latestResult != null) ...[
                 const SizedBox(height: 24),
                 Text(
