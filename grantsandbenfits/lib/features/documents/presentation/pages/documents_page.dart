@@ -77,18 +77,19 @@ class DocumentsPage extends StatelessWidget {
             padding: const EdgeInsets.all(20),
             children: [
               Text(
-                'Scan & Verify Certified Documents',
+                'Scan & Verify Documents',
                 style: Theme.of(context).textTheme.headlineSmall?.copyWith(
                   fontWeight: FontWeight.w700,
                 ),
               ),
               const SizedBox(height: 8),
               const Text(
-                'IDs & payslips must be certified by SAPS or Post Office (within 3 months). '
-                    'Proof of Address is validated from major SA banks (Residential & Postal Address, no certification needed). '
-                    'Academic Transcripts require a major SA university name and stamp. '
-                    'Bursary / Application Forms are assessed for completeness (filled fields, signature, date) — no certification needed. '
-                    //'OCR uses on-device ML Kit, optionally refined by Gemini via a trusted server endpoint. '
+                'SA IDs must be certified by SAPS or Post Office (within 3 months). '
+                    'Bursary / Application Forms need completeness only — no certification '
+                    '(digitally filled PDFs are read from embedded form text, not just scans). '
+                    'Academic Transcripts need a recognised SA university crest/emblem, stamp, and signature — no certification. '
+                    'Payslips need company name and Total Guaranteed Package — no certification. '
+                    'Proof of Address is validated from major SA banks (Residential & Postal Address). '
                     'PDF, JPG, or PNG up to 5 MB.',
                 style: TextStyle(color: AppColors.muted, height: 1.4),
               ),
@@ -181,16 +182,19 @@ class DocumentsPage extends StatelessWidget {
                     ),
                   ),
                   ActionChip(
-                    avatar: const Icon(Icons.local_post_office_outlined, size: 16),
-                    label: const Text('Post Office Payslip'),
+                    avatar: const Icon(Icons.payments_outlined, size: 16),
+                    label: const Text('Employer Payslip'),
                     onPressed: state.isScanning
                         ? null
                         : () => _scanSyntheticSample(
                       context,
-                      fileName: 'synthetic_payslip_post_office.pdf',
+                      fileName: 'synthetic_payslip_tgp.pdf',
                       type: DocumentType.payslip,
                       sampleContent:
-                      'SOUTH AFRICAN POST OFFICE SAPO CERTIFIED TRUE COPY 2026-11-20',
+                      'Company Name: State Information Technology Agency\n'
+                      'Payslip Period: November 2026\n'
+                      'Total Guaranteed Package: R 425000.00\n'
+                      'Employee Name: Thabo Mokoena',
                     ),
                   ),
                   ActionChip(
@@ -216,7 +220,11 @@ class DocumentsPage extends StatelessWidget {
                       fileName: 'uj_academic_transcript.pdf',
                       type: DocumentType.academicTranscript,
                       sampleContent:
-                      'University of Johannesburg\nOfficial Academic Transcript\nRegistrar Official Stamp 2026-11-18',
+                      'University of Johannesburg\n'
+                      'Official Academic Transcript\n'
+                      'University Emblem / Crest\n'
+                      'Registrar Official Stamp 2026-11-18\n'
+                      'Registrar Signature: signed by registrar',
                     ),
                   ),
                   ActionChip(

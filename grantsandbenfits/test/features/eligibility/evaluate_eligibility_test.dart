@@ -52,15 +52,17 @@ void main() {
       ),
     );
 
-    final expiredPayslip = Uint8List.fromList(
-      utf8.encode('%PDF-1.4\nSAPS CERTIFIED 2026-01-01'),
+    final incompletePayslip = Uint8List.fromList(
+      utf8.encode(
+        '%PDF-1.4\nCompany Name: Vodacom\nPayslip Period: January 2026\nBasic Salary: R 25000.00',
+      ),
     );
     await docRepo.verifyDocument(
       UploadedDocument(
         fileName: 'old_payslip.pdf',
-        sizeBytes: expiredPayslip.length,
+        sizeBytes: incompletePayslip.length,
         type: DocumentType.payslip,
-        bytes: expiredPayslip,
+        bytes: incompletePayslip,
       ),
     );
 

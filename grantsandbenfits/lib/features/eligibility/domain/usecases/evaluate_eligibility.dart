@@ -39,7 +39,7 @@ class EvaluateEligibility {
           DocumentValidationItem(
             type: type,
             status: DocumentCheckStatus.notValidated,
-            detail: 'Not uploaded yet. Upload a SAPS or Post Office certified copy.',
+            detail: _missingUploadDetail(type),
           ),
         );
       } else if (scan.verdict == VerificationVerdict.authentic) {
@@ -47,7 +47,7 @@ class EvaluateEligibility {
           DocumentValidationItem(
             type: type,
             status: DocumentCheckStatus.validated,
-            detail: 'Certified by ${scan.authority.label}.',
+            detail: 'Validated via ${scan.authority.label}.',
             fileName: scan.fileName,
             authority: scan.authority,
           ),
@@ -58,7 +58,7 @@ class EvaluateEligibility {
             type: type,
             status: DocumentCheckStatus.requiresReview,
             detail:
-                'Flagged for official review (expired stamp or low-confidence signature).',
+                'Flagged for official review (missing markers, expired stamp, or low confidence).',
             fileName: scan.fileName,
             authority: scan.authority,
           ),
@@ -69,7 +69,7 @@ class EvaluateEligibility {
             type: type,
             status: DocumentCheckStatus.notValidated,
             detail:
-                'Failed validation (${scan.authority.label}). Re-upload a valid SAPS/Post Office copy.',
+                'Failed validation (${scan.authority.label}). Re-upload a clearer matching document.',
             fileName: scan.fileName,
             authority: scan.authority,
           ),
@@ -164,6 +164,22 @@ class EvaluateEligibility {
           'documents have not been validated yet. No application is declined automatically — '
           'an accountable official must review this case.',
     );
+  }
+
+  static String _missingUploadDetail(DocumentType type) {
+    return switch (type) {
+      DocumentType.southAfricanId =>
+        'Not uploaded yet. Upload a SAPS or Post Office certified SA ID.',
+      DocumentType.applicationForm =>
+        'Not uploaded yet. Upload a completed bursary application form (no certification).',
+      DocumentType.academicTranscript =>
+        'Not uploaded yet. Upload a transcript with university stamp, emblem, and signature (no certification).',
+      DocumentType.payslip =>
+        'Not uploaded yet. Upload a payslip showing company name and Total Guaranteed Package (no certification).',
+      DocumentType.proofOfResidence =>
+        'Not uploaded yet. Upload a major SA bank Proof of Address (Residential & Postal Address).',
+      _ => 'Not uploaded yet. Upload a matching supporting document.',
+    };
   }
 
   List<PopiaRuleItem> _buildPopiaRules({required bool profileComplete}) {

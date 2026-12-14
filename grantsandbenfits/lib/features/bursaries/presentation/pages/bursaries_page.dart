@@ -418,8 +418,8 @@ class _AutoFillReadinessCard extends StatelessWidget {
               Expanded(
                 child: Text(
                   docCount > 0
-                      ? '$docCount approved certified document(s) ready to pre-attach'
-                      : 'No approved certified documents yet',
+                      ? '$docCount approved document(s) ready to pre-attach'
+                      : 'No approved required documents yet',
                   style: const TextStyle(fontSize: 13),
                 ),
               ),

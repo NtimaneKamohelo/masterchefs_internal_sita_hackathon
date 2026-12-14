@@ -128,7 +128,7 @@ class BursariesBloc extends Bloc<BursariesEvent, BursariesState> {
             applications: updated,
             clearAssessment: true,
             infoMessage:
-                'Application for ${value.bursaryName} submitted with ${value.attachedDocumentNames.length} pre-attached certified document(s). Pending official review.',
+                'Application for ${value.bursaryName} submitted with ${value.attachedDocumentNames.length} pre-attached document(s). Pending official review.',
           ),
         );
       case Err(:final failure):

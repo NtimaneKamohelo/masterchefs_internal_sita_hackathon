@@ -84,7 +84,7 @@ class SubmitBursaryApplication {
     if (matchingDocs.isEmpty) {
       return const Err(
         ValidationFailure(
-          'Scan and verify at least one required SAPS/Post Office certified document first.',
+          'Scan and verify the required SA ID and bursary application form first.',
         ),
       );
     }

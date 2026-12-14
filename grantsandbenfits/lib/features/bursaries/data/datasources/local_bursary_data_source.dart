@@ -20,16 +20,15 @@ class LocalBursaryDataSource {
           'Supports South African citizens pursuing ICT, Computer Science, Cybersecurity, and Data Science qualifications.',
       coverage: 'Tuition, prescribed textbooks, and registration fees',
       closingDate: '31 January 2027',
+      // Unlock / apply gate: SA ID + bursary application form.
       requiredDocuments: [
         DocumentType.southAfricanId,
-        DocumentType.academicTranscript,
-        DocumentType.proofOfResidence,
         DocumentType.applicationForm,
       ],
       eligibilityRules: [
-        'South African citizen with a valid 13-digit SA ID.',
-        'All supporting documents certified by SAPS or Post Office within 90 days.',
-        'Completed SITA bursary / application form assessed by AI for filled fields.',
+        'South African citizen with a valid 13-digit SA ID (certified by SAPS or Post Office).',
+        'Completed SITA bursary / application form (no certification required).',
+        'Academic transcript recommended: university stamp, emblem, and signature (no certification required).',
         'Minimum 65% average on latest academic transcript.',
       ],
     ),
@@ -41,16 +40,15 @@ class LocalBursaryDataSource {
           'Nationwide public higher-education funding for eligible South African students at public universities and TVET colleges.',
       coverage: 'Full tuition, accommodation, transport, and learning materials',
       closingDate: '15 February 2027',
+      // Unlock / apply gate: SA ID + bursary application form.
       requiredDocuments: [
         DocumentType.southAfricanId,
-        DocumentType.payslip,
-        DocumentType.proofOfResidence,
         DocumentType.applicationForm,
       ],
       eligibilityRules: [
         'South African citizen with combined annual household income <= R350,000 (or <= R600,000 for applicants living with a disability).',
-        'Certified SA ID and household proof of income (SAPS or Post Office).',
-        'Completed NSFAS / bursary application form assessed by AI for filled fields.',
+        'Valid SA ID certified by SAPS or Post Office, plus completed NSFAS application form (no certification).',
+        'Payslip recommended: company name and Total Guaranteed Package (no certification required).',
         'No application is declined automatically; an official verifies all cases.',
       ],
     ),

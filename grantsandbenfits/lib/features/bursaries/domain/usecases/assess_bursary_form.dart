@@ -150,7 +150,7 @@ class AssessBursaryForm {
     checks.add(
       BursaryFormCheck(
         ruleCode: 'FORM-03',
-        title: 'Required certified documents attached',
+        title: 'Required documents attached',
         status: missingDocuments.isEmpty
             ? BursaryFormCheckStatus.passed
             : BursaryFormCheckStatus.failed,
